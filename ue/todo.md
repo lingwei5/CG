@@ -125,21 +125,55 @@
 
 
 
-## 2 作为一个使用UE SDK进行业务开发的C++偏图形向的程序员，下一步应该看什么？graphics-programming-for-unreal-engine？gameplay system？还是啥？
+## 2 有自研引擎 SDK 开发经验、想转 UE 图形开发，下一步应该看什么？先看文档够吗？还是直接进源码？
 
-**结论：主攻渲染管线（Graphics Programming），Gameplay System 只作边界了解。但起手不是 RDG，而是先打通“一帧是怎么走完的”。**
+**结论：先看文档，但要压缩成 1~2 周的“术语对齐”（P0.5），然后进入 P0 读帧流程。你的差距不在渲染原理，而在 UE 的名词与架构——原理可以靠源码 + RenderDoc 验证，名词必须先对齐。**
 
-`Gameplay System`（GAS、角色移动、AI 行为树）解决的是游戏逻辑、状态管理与网络同步，属于 Gameplay 程序员的战场；你的战场是 **CPU 侧引擎架构 + GPU 侧渲染管线**。下面按“能看懂 → 能改 → 能造”重排，每段都带可验证的产出。
+你带着自研引擎的经验过来，帧图、Pass 提交、资源/描述符、Shader 变体、剔除、后处理链这些概念都能直接迁移，缺的是 UE 对同一件事的叫法与分层。所以顺序是：**P0.5 术语对齐 → P0 打通一帧 → P1 能改 → P2 能造**，Gameplay 只作边界了解。
 
-> **前置约定**：锁定一个引擎版本（建议 UE 5.4 / 5.5），只读该版本的源码与文档。UE 迭代快，资料版本错配是这类学习最大的坑——网上说法（尤其 Nanite 的各种限制）过一两个版本就可能失效。
+> **前置约定**：锁定一个引擎版本（建议 UE 5.4 / 5.5），文档与源码都只看这一版。UE 迭代快，资料版本错配是这类学习最大的坑。
 
-### P0 打通：一帧是怎么走完的（先做这个）
+### P0.5 术语对齐（1~2 周，不要更长）
+
+**产出**：一张自己的映射表，左边是你熟悉的自研引擎叫法，右边是 UE 的对应物。
+
+| 你熟悉的 | UE 里 |
+|---|---|
+| 帧图 / 手动 Barrier | RDG：`FRDGBuilder`，`Setup` / `Execute`，Barrier 自动推导 |
+| Pass 提交 | `FSceneRenderer` / `FDeferredShadingSceneRenderer::Render()`、`FMeshPassProcessor` |
+| RT / 资源句柄 | `FRDGTexture` / `FRHITexture` / `FSRV` |
+| Shader 编译与变体 | `FShader` / `FMaterial` / `MaterialTranslator` + permutation + PSO precaching |
+| 场景与剔除 | `FScene` / `FPrimitiveSceneProxy` / GPU Scene / `FSceneView` |
+| 材质 | 材质图 + 材质实例 + MPC + Substrate |
+| 线程模型 | Game / Render / RHI Thread + `ENQUEUE_RENDER_COMMAND` |
+
+**文档只读这几类，当索引不当教程：**
+
+- Rendering 总览 / Graphics Programming 概览（建立模块全景）
+- **RDG**（全篇最“讲机制”的一章，值得精读）
+- Materials / Shader Development / PSO caching（变体从哪来、为什么启动慢）
+- Nanite / Lumen / VSM / VolumetricCloud 各自的 Overview（只看能力边界与术语）
+
+**不要读**：“Getting Started with UE”“UE5 初学者教程”这类面向美术/游戏方向的入门系列，对你几乎零收益。也不要指望文档解释实现细节——它多数只回答“有没有”，实现要跳源码。
+
+**节奏**：映射表填到七成就动手，不要等“文档看完”。UE 文档是参考手册，线性读永远读不完。
+
+**验收**：随便给一个 UE 渲染名词（`FSceneView`、RDG Pass、PSO precaching、Substrate），你能说出它对应你原来引擎里的什么、大概在哪个模块。
+
+### 环境前置（与 P0.5 并行，第一周内必须完成）
+
+这两条不做，后面所有“产出/验收”都落不了地：
+
+- **从 GitHub 拉源码版引擎并编译一次**。Launcher 版不便 step into 源码，也不便 dump shader debug info。
+- **RenderDoc 能正常抓到 UE 的帧**，并能把 Pass 对回 `.usf` 行号。
+
+### P0 打通：一帧是怎么走完的
 
 不先看 RDG，先看流程。否则你知道怎么加 Pass，却不知道该加在哪。
 
 - **线程模型**：Game Thread / Render Thread / RHI Thread 的分工与同步点（`ENQUEUE_RENDER_COMMAND`、帧末同步）。
 - **帧流程**：`FSceneRenderer` → `FDeferredShadingSceneRenderer::Render()` 里的 Pass 顺序；`FSceneView` / `FViewFamily` 各自承担什么；哪些资源常驻、哪些是 RDG 里的瞬态资源。
-- **工具**：立刻上手 **RenderDoc**（或 PIX / Nsight Graphics），抓一帧，把每个 Pass 与源码调用一一对上。
+- **工具**：用已经配好的 RenderDoc（或 PIX / Nsight Graphics）抓一帧，把每个 Pass 与源码调用一一对上。
 - **产出**：一张自己画的“一帧 Pass 顺序图”，并能在 RenderDoc 里逐 Pass 指认“这是源码哪一行提交的”。
 - **验收**：随便点一个 Pass（`BasePass`、`SSR`、`TSR`…），你能说出它在帧里的位置、输入输出资源、对应的源码文件。
 
@@ -193,4 +227,4 @@
 
 ### 一句话总结
 
-路径是：**P0 把一帧跑通并能在 RenderDoc 里指认 → P1 能自己加 Pass 并看懂 Shader 变体 → P2 在一个特性上做出带数据的改动**。Gameplay System 站在边界上了解即可。若你有具体的业务场景（特殊地形渲染 / 天气系统 / 自定义材质节点），直接切到对应模块的源码级讲解效率最高。
+路径是：**P0.5 术语对齐（1~2 周）→ P0 一帧跑通并能在 RenderDoc 里指认 → P1 自己加 Pass 并看懂 Shader 变体 → P2 在一个特性上做出带数据的改动**。Gameplay System 站在边界上了解即可。若你有具体的业务场景（特殊地形渲染 / 天气系统 / 自定义材质节点），直接切到对应模块的源码级讲解效率最高。
