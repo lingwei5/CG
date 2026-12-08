@@ -878,3 +878,280 @@ UE 规定：每个 Actor 的 Event Graph 中，**只能有一个** `Event BeginP
 如果你创建的是**结构体、枚举、宏库或接口**，它们根本不是“类”，没有 3D 世界生命周期，自然没有 `Event BeginPlay`。只有当你创建的是**继承自 `AActor` 的蓝图类**，并在**事件图表**中时，才具备 `BeginPlay` 事件。
 
 如果你在源码层面（如 `UBlueprint` 或 `FBlueprintCompiler` 相关代码）想继续深挖编译细节，可以随时指明方向。
+
+# 开发相关的知识
+
+> 本章按“改引擎、读源码、定位问题”的视角整理目录。路径基于本机安装的 **UE 5.0.3**（`C:\Program Files\Epic Games\UE_5.0`，`Engine\Build\Build.version`：5.0.3 / CL 20979098 / `++UE5+Release-5.0`）。Launcher 安装版与 GitHub 源码版在 `Engine\Binaries`、`Engine\Source` 上的形态不同，下文会标注差异。
+
+## 一、安装根目录（`...\UE_5.0`）
+
+| 目录 | 功能 | 备注 |
+| :--- | :--- | :--- |
+| `.egstore` | Epic 启动器的安装元数据（版本清单、校验信息） | 用于更新、验证、修复安装；不要手动改 |
+| `Engine` | 引擎本体：源码、二进制、Shader、默认配置、内置插件、独立工具 | 下面单独展开 |
+| `FeaturePacks` | 可选内容包，`*.upack` | 如 `StarterContent.upack`、`TP_ThirdPersonBP.upack`；在编辑器里通过 Add Feature or Content Pack 导入工程 |
+| `Samples` | 随安装附带的示例工程 | 5.0 里是 `PixelStreaming`、`StarterContent`；Lyra 不在这里，需从 Epic 单独获取 |
+| `Templates` | 新建工程的模板 | `TP_Blank`、`TP_FirstPerson`、`TP_ThirdPerson`、`TP_TopDown`、`TP_VirtualRealityBP`、`TP_AEC_ArchvisBP` 等，决定新工程初始的 Content / Config |
+
+## 二、`Engine` 目录
+
+| 子目录 | 功能 | 备注 |
+| :--- | :--- | :--- |
+| `Binaries` | 预编译可执行文件与动态库，按平台分目录：`Win64`、`Linux`、`LinuxArm64`、`Mac`、`Android`、`IOS`、`DotNET`、`ThirdParty` | `Win64` 下有 `UnrealEditor.exe`、`UnrealEditor-Cmd.exe` 及大量第三方 dll；另有 `D3D12`、`Android` 等子目录放平台相关二进制 |
+| `Build` | 构建与打包基础设施 | `BatchFiles`（`GenerateProjectFiles.bat`、`Build.bat`、`RunUAT.bat`）、各平台打包脚本（`Windows`、`Android`、`IOS`、`TVOS`、`HoloLens`）、`Build.version`；Launcher 版还有 `InstalledBuild.txt` 标记这是“已安装构建” |
+| `Config` | 引擎级默认配置 | 全是 `Base*.ini`：`BaseEngine.ini`、`BaseGame.ini`、`BaseEditor.ini`、`BaseScalability.ini`（画质档位）、`BaseDeviceProfiles.ini`（设备分级）、`BaseInput.ini`、`ConsoleVariables.ini`（CVar）、`ShaderCategories.csv`。工程的 `Config\Default*.ini` 优先级更高，会覆盖这些 `Base` |
+| `Content` | 引擎自带内容资产 | 编辑器 UI、默认材质、图标、字体等；打包时只烘焙被引用到的部分 |
+| `DerivedDataCache` | DDC 派生数据缓存 | 存放 Shader 编译产物、距离场、光照等中间结果。可整体删除，代价是重建；改 `.usf` 后的大面积重编译与它直接相关 |
+| `Documentation` | 本地文档 | Launcher 版基本为空，实际以在线文档为准 |
+| `Extras` | 附加工具与资源 | `NatvisHelpers`、`VisualStudioDebugging`（VS 调试可视化器）、`UnrealVS`（VS 扩展）、`GPUDumpViewer`、`3dsMaxScripts`、`Maya*` 系列、`Redist`、`ThirdPartyNotUE` |
+| `Intermediate` | 引擎自身构建的中间产物 | 编译 obj、UHT 生成的代码、Shader 中间文件；可删，触发重编 |
+| `Plugins` | 引擎内置插件（37 个顶层分类） | `FX`（Niagara）、`Editor`、`Runtime`、`Developer`、`Experimental`（5.0 的 Chaos、Geometry Collection 等在这里）、`RenderGraphInsights`、`VirtualProduction`、`Media`、`Online`、`Compositing`、`AI`、`Animation` 等 |
+| `Programs` | 独立工具程序 | `UnrealHeaderTool`（UHT，生成反射代码）、`ShaderCompileWorker`（SCW，Shader 编译子进程）、`UnrealLightmass`（光照烘焙）、`UnrealInsights`（性能分析）、`UnrealFrontend`、`CrashReportClient`、`LiveCodingConsole`、`BuildPatchTool`、`UnrealMultiUserServer`、`UnrealRecoverySvc` |
+| `Shaders` | 全局 Shader 源码（`.usf` / `.ush`） | 分 `Private`、`Public`、`Shared`、`StandaloneRenderer`。注意：材质节点生成的 HLSL 不在这里，而是运行时由 `MaterialTranslator` 拼出来 |
+| `Source` | 引擎 C++ 源码与构建目标 | 见下一节 |
+
+### `Engine\Shaders` 细分
+
+- `Private`：按特性分目录 —— `Nanite`、`Lumen`、`VirtualShadowMaps`、`TemporalSuperResolution`、`Strata`（5.1 起改名 Substrate）、`PostProcessing`、`GPUScene`、`RayTracing`、`ScreenSpaceDenoise`、`SSRT`、`DiaphragmDOF`、`MotionBlur`、`Bloom`、`InstanceCulling`、`HairStrands`、`Landscape`、`OIT`、`PathTracing`、`Tools`。
+- `Public`：供其他模块 `#include` 的公共 `.ush`（类型、常量、工具函数）。
+- `Shared`：引擎与外部工具（如 ShaderCompileWorker）共用的定义。
+- `StandaloneRenderer`：不依赖完整引擎的独立渲染器（如 Slate 独立程序）用到的 Shader。
+
+### `Engine\Config` 里最常改的三个
+
+- `BaseEngine.ini`：渲染、网络、GC 等全局默认；`r.*` CVar 的默认值多在这里。
+- `BaseScalability.ini`：Low/Medium/High/Epic/Cinematic 各档位的具体设置。
+- `ConsoleVariables.ini`：启动时强制生效的 CVar，调试时最方便。
+
+## 三、`Engine\Source` 目录
+
+| 子项 | 功能 | 备注 |
+| :--- | :--- | :--- |
+| `Runtime` | 运行时模块，共 168 个；打包后游戏真正运行的代码 | 图形相关：`Core` / `CoreUObject` / `Engine`（对象与框架）、`RenderCore`（**RDG 就在这里**，见 `Private\RenderGraph*.cpp`）、`RHI` / `RHICore` / `D3D12RHI` / `VulkanRHI` / `OpenGLDrv`（RHI 抽象与各后端）、`Renderer`（延迟管线、Nanite、Lumen、VSM、VolumetricCloud 的 CPU 侧实现）、`Slate` / `SlateCore` / `UMG`（UI）、`Experimental`（实验模块，5.0 的 Chaos 等） |
+| `Editor` | 编辑器专用模块，共 123 个 | `UnrealEd`、`LevelEditor`、`ContentBrowser`、`MaterialEditor`、`Kismet`（蓝图编辑器）、`DetailCustomizations`、`PlacementMode`、`Sequencer`；只在编辑器目标中链接，不进发行包 |
+| `Developer` | 开发期工具与基础设施，共 115 个 | `DerivedDataCache`、`ShaderCompiler`、`TargetPlatform`、`MessageLog`、`Settings` 等；同样不进发行包 |
+| `Programs` | 给 `Engine\Programs` 下独立工具使用的模块，共 14 个 | `UnrealHeaderTool`、`UnrealLightmass`、`UnrealBuildTool`、`AutomationTool`、`UnrealTraceServer`、`TextureShare`；`UnrealBuildTool` 用 C# 写，在 `Engine\Binaries\DotNET\UnrealBuildTool` |
+| `ThirdParty` | 第三方库的构建封装，共 109 个 | 每个库一个目录，内含 `<Lib>.Build.cs` 与 `include` / `lib`；引擎与插件通过它引用第三方依赖 |
+| `UnrealEditor.Target.cs` | 编辑器构建目标 | 定义编辑器目标包含哪些模块、用哪种配置（Development / DebugGame / Shipping） |
+| `UnrealGame.Target.cs` | 游戏（独立运行）构建目标 | 定义打包后的游戏包含哪些模块；很多 Editor / Developer 模块在这里被排除 |
+
+### 图形开发最常进的几个位置（UE 5.0）
+
+| 想看什么 | 去哪里 |
+| :--- | :--- |
+| RDG 本身 | `Runtime\RenderCore\Private\RenderGraph*.cpp`（`RenderGraphBuilder.cpp`、`RenderGraphResources.cpp`、`RenderGraphPass.cpp`…）与 `Public\RenderGraphBuilder.h` |
+| 一帧的 Pass 顺序 | `Runtime\Renderer\Private\SceneRendering.cpp`（`FDeferredShadingSceneRenderer::Render()`） |
+| 各渲染特性 | `Runtime\Renderer\Private\` 下的 `Nanite\`、`Lumen\`、`VirtualShadowMaps\`、`PostProcess\`、`RayTracing\`、`Strata\`、`InstanceCulling\`、`OIT\`、`VT\`；体积云在 `VolumetricCloudRendering.cpp` |
+| 对应 Shader | `Engine\Shaders\Private\` 下同名特性目录 |
+| RHI 后端 | `Runtime\D3D12RHI`、`Runtime\VulkanRHI`、`Runtime\OpenGLDrv`；抽象层在 `Runtime\RHI` |
+
+
+## 主要读的文件夹
+大体正确，但这三个只是**主干**；只读它们会遇到两种断裂：不知道场景数据从哪来，也不知道 shader 从哪来。所以更准确的说法是“**RHI + RenderCore + Renderer 是主干，Engine（场景/材质）+ Engine\Shaders 是另外两条必要线，D3D12RHI 是底层后端**”。
+
+### 三个模块各自负责什么（5.0 实际规模）
+
+| 模块 | 负责 | 规模 |
+|---|---|---|
+| `RHI` | 抽象接口层：资源类型、命令列表、PipelineState、DescriGptor | 26 个公开头 |
+| `RenderCore` | `FShader` 与参数绑定、UniformBuffer、PixelFormat、**RDG（RenderGraph）** | 55 个 cpp |
+| `Renderer` | 一帧怎么组织：`FSceneRenderer`、MeshDrawCommand、BasePass/光照/后处理、Nanite/Lumen/VSM | 263 个 cpp |
+
+顺序不能反：**RHI（怎么发一条命令）→ RenderCore（资源和依赖怎么管）→ Renderer（一帧的 Pass 怎么排）**。反过来读，会一直卡在类型定义上。
+
+### 只读这三个会缺的四块
+
+1. **场景数据从哪来**：`Runtime\Engine`。`FPrimitiveSceneProxy`、`USceneComponent`、`UMaterial`、`UWorld` 都在这里，`Renderer` 只负责消费 `FScene`。不懂这层，看到 `FScene` 就是凭空出现的数据。
+2. **Shader 从哪来**：材质图 → `MaterialTranslator`（`Runtime\Engine\Private\Materials`）→ HLSL；手写 shader 在 `Engine\Shaders\Private`，且要和 `Renderer` 里的 Pass 一一对应着读（如 `BasePassPixelShader.usf` + `DeferredShadingCommon.ush`）。
+3. **Shader 怎么变成 GPU 二进制**：`Developer\ShaderCompiler`、`Engine\Programs\ShaderCompileWorker`、DDC。这就是变体与 PSO 预编译那套东西的根源。
+4. **真正的后端实现**：`D3D12RHI` / `VulkanRHI` / `OpenGLDrv`。RHI 只是抽象；barrier、descriptor heap、PSO 具体行为都在后端模块里。
+
+### 建议的入门 6 个入口（都在 5.0 里存在）
+
+- `Runtime\RHI\Public\RHI.h`、`RHIResources.h`、`RHICommandList.h`
+- `Runtime\RenderCore\Public\RenderGraphBuilder.h`
+- `Runtime\Renderer\Private\SceneRendering.cpp`（找 `FDeferredShadingSceneRenderer::Render()`）
+- `Runtime\Renderer\Private\MeshDrawCommands.cpp`
+- `Shaders\Private\BasePassPixelShader.usf` 与 `DeferredShadingCommon.ush`
+
+### 两个避免浪费时间的问题
+
+- **不要按目录顺序通读 `Renderer\Private`**（263 个 cpp）。按 Pass 切入：先搞清 `Render()` 的调用序列，再顺着一条 Pass 往下钻。
+- `RHICore` 不用单独当作学习目标，它是 RHI 与后端之间的共享工具层（shader 参数校验、D3D 公共部分），用到时再看。
+
+一句话：**Yes，但这三个是骨架；把 `Engine`（场景代理 + 材质翻译）和 `Engine\Shaders` 接上，才是完整的图形链路。**
+
+
+# UE最短的一帧
+下面这张图就是「UE 一帧渲染」的**主线代码地图**，按它从入口往下点函数就行。画的是 **PC / 主机延迟渲染路径（DeferredShadingRenderer）**，Movile、前向、Nanite/Lumen 分支会在对应位置岔开，但主干不变。
+
+## 一、线程视角的顶层图（先建立“三条线在跑”的感觉）
+
+```
+GameThread                RenderThread                    RHIThread / GPU
+─────────                 ───────────                     ──────────────
+FEngineLoop::Tick
+  └ UGameEngine::Tick
+      └ UEngine::RedrawViewports
+          └ FViewport::Draw
+              └ FSceneViewport::Draw
+                  └ EndDrawWindow ──ENQUEUE_RENDER_COMMAND──► ┐
+                                                              │
+Frame N+1 逻辑 ◄─────── 单帧落后 ───────►  Frame N 渲染命令生成 │
+                                              FDeferredShadingSceneRenderer::Render
+                                              （前端：生成 RHICommandList）
+                                                                      │
+                                                                      ▼
+                                                        RHIThread 翻译命令
+                                                        （IRHICommandContext::xxx）
+                                                                      │
+                                                                      ▼
+                                                              GPU 执行 / Present
+```
+
+**要点**：
+- 游戏线程不直接画东西，它只是把“画一帧”的任务 `ENQUEUE_RENDER_COMMAND` 丢给渲染线程 
+- 渲染线程也不直接调图形 API，它把命令塞进 `FRHICommandList`，RHI 线程再翻译成 DX12/Vulkan 调用 
+- 三者进度差一帧，由 `FFrameEndSync` 和 `RHIThreadFence` 仲裁，但**提交到 GPU 的顺序和单线程版本完全一致** 
+
+## 二、渲染线程内部：`FDeferredShadingSceneRenderer::Render` 主链路
+
+**入口文件**：`Engine/Source/Runtime/Renderer/Private/DeferredShadingRenderer.cpp`（UE5 里这个函数很长，1500+ 行，用 IDE 折叠看最好）
+
+**在 Render 之前的一小段**（SceneRendering.cpp 里）：
+```
+FRendererModule::BeginRenderingViewFamily
+  └ FSceneRenderer::CreateSceneRenderer   // 根据 FeatureLevel 选 Deferred / Mobile / Forward
+      └ new FDeferredShadingSceneRenderer
+          └ Render()                       // ★ 一帧的真正起点
+```
+
+**`Render()` 里面的主流程**（按执行顺序，标了源码里能搜到的关键函数名）：
+
+```
+FDeferredShadingSceneRenderer::Render
+│
+├─[0] 帧前准备
+│   ├ GRenderTargetPool.TransitionTargetsWritable
+│   ├ SceneContext.Allocate                    // 分配 SceneColor / Depth 等全局 RT
+│   ├ GSystemTextures.InitializeTextures
+│   └ FScene::UpdateAllPrimitiveSceneInfos     // CPU 端图元数据同步到 GPU（GPU Scene 上传）
+│
+├─[1] InitViews   ← SceneVisibility.cpp        ★ 可见性核心
+│   ├ PreVisibilityFrameSetup
+│   ├ ComputeViewVisibility
+│   │   ├ 视锥剔除 FrustumCull（ParallelFor 并行）
+│   │   ├ 遮挡剔除（上一帧的遮挡查询结果在这里被消费）
+│   │   └ 生成 FViewInfo 里的可见 Primitive 列表
+│   ├ PostVisibilityFrameSetup
+│   ├ InitRHIResources（View UniformBuffer 等）
+│   └ 半透明排序
+│
+├─[2] Distance Field / Lumen Scene 更新（若启用）
+│
+├─[3] RenderPrePass  ← DepthRendering.cpp       ★ Z-PrePass
+│   ├ 只写深度，不写颜色
+│   ├ 生成 HiZ（Hierarchical Z-Buffer），供后续遮挡剔除和 SSR 用
+│   └ 三种模式：Disabled / OcclusionOnly / Complete（由 r.EarlyZPass 控制）
+│
+├─[4] RenderOcclusion                          // 遮挡查询，结果下一帧 InitViews 用
+│   └ BeginOcclusionTests
+│
+├─[5] RenderShadowDepthMaps ← ShadowDepthRendering.cpp
+│   ├ CSM 级联阴影
+│   ├ 点光/聚光 Shadow Atlas
+│   ├ VSM（Virtual Shadow Map，UE5）
+│   └ 距离场阴影
+│
+├─[6] RenderBasePass ← BasePassRendering.cpp   ★ 写 GBuffer
+│   ├ 若 bDBuffer：先做 Deferred Decal 的 DBuffer
+│   ├ BeginRenderingGBuffer
+│   ├ RenderBasePassInternal
+│   │   ├ （UE5）RenderNaniteBasePass 走 Nanite 路径
+│   │   └ 传统 Static/Dynamic Mesh DrawCommand
+│   └ 产出：
+│       GBufferA: Normal + PerObjectGBufferData
+│       GBufferB: Metallic/Specular/Roughness/ShadingModel
+│       GBufferC: BaseColor + AO
+│       GBufferD/E: 自定义数据
+│       SceneColor (Emissive 预累加)
+│       VelocityBuffer
+│
+├─[7] RenderAmbientOcclusion（SSAO / GTAO）
+│   └ Lumen Screen Probe Gather（若开 Lumen）
+│
+├─[8] RenderLights ← LightRendering.cpp        ★ 延迟光照
+│   ├ AddClusteredDeferredShadingPass   // 大量小光源批量处理（Light Grid）
+│   ├ Standard Deferred                 // 体积光 / 带阴影 / 带 LightFunction 的光
+│   └ SimpleLights                      // 无阴影的简单光
+│
+├─[9] RenderDeferredReflectionsAndSkyLighting
+│   ├ SSR（屏幕空间反射）或 Lumen Reflections
+│   └ SkyLight（含 IBL）
+│
+├─[10] SkyAtmosphere / VolumetricCloud / VolumetricFog
+│
+├─[11] SingleLayerWater（若场景有水）
+│
+├─[12] RenderFog（高度雾 / 局部雾体积）
+│
+├─[13] RenderTranslucency ← TranslucentRendering.cpp   ★ 半透明（前向）
+│   ├ 从后往前排序
+│   ├ 逐物体 forward 渲染，读 GBuffer 深度做软粒子/折射
+│   └ RenderDistortion（扭曲）
+│
+├─[14] AddPostProcessingPasses ← PostProcess*.cpp      ★ 后处理链
+│   ├ Bloom / DoF / MotionBlur
+│   ├ SSR（若没在延迟阶段做）、SSAO 应用
+│   ├ Tonemapper（含 ColorGrading、EyeAdaptation）
+│   ├ TAA / TSR / FXAA
+│   └ Slate UI 合成
+│
+└─[15] GraphBuilder.Execute()                  // RDG 执行所有已注册的 Pass
+```
+
+> 这是简化版主线。真读代码时会看到很多 `if (ViewFamily.EngineShowFlags.XXX)` 分支，先跳过，只追默认开的那条路径。完整 pass 列表在 `Render()` 里按注释段就能对上 
+
+## 三、RDG：现代 UE 里的“pass 都跑在哪”
+
+UE5 里几乎上面每个带“Render”前缀的 pass 都不是直接画，而是 `GraphBuilder.AddPass(...)` 注册一个 lambda，最后统一执行 。所以读代码时要分两段：
+
+```
+设置阶段（Setup）：
+  RenderXxx()
+    └ GraphBuilder.AddPass(参数, FRHICommandList& RHICmdList {
+           // 执行阶段（Execute）才跑的 lambda
+           RHICmdList.DrawIndexedPrimitive(...)
+       })
+
+FRDGBuilder::Execute()
+  ├ 编译 pass 依赖图
+  ├ 裁剪没被消费的资源
+  └ 按依赖并行/串行执行 lambda，把命令录进 RHICommandList
+```
+
+**记住一句话**：`Render()` 里看到的都是“声明要画什么”，真正“画”发生在 `Execute()` 里跑 lambda 的时候。这解释了为什么断点打在 `RenderBasePass` 里，调用栈看起来不像在执行绘制 。
+
+## 四、读代码时的 5 个锚点（建议按这个顺序下钻）
+
+1. **`FDeferredShadingSceneRenderer::Render`** —— 通读一遍，用 IDE 折叠，只看函数调用不看实现，把 [0]~[15] 这十几段位置记下来
+2. **`InitViews` / `ComputeViewVisibility`** —— 搞清“什么东西会被画”，重点看 `PrimitiveVisibilityMap`、`FViewInfo`
+3. **`RenderBasePassInternal`** —— 搞清“GBuffer 怎么填”，重点看 `FMeshPassProcessor` 体系：`BasePassRendering.cpp` 里的 `FBasePassMeshProcessor`
+4. **`RenderLights` → `AddClusteredDeferredShadingPass` / 标准延迟光照** —— 搞清光源怎么作用于 GBuffer，shader 在 `Engine/Shaders/Private/DeferredLightPixelShaders.usf`
+5. **`AddPostProcessingPasses`** —— 后处理每个效果一个文件，都在 `Renderer/Private/PostProcess/` 下，按需看
+
+Shader 侧对应目录：`Engine/Shaders/Private/` 下 `BasePassPixelShader.usf`、`DeferredShading*.usf`、`Translucent*.usf` 和上面 C++ 的各 pass 一一对上。
+
+## 五、几个容易读岔的地方（提前打预防针）
+
+- **行号别信任何博客**：UE4.26、UE5.0、UE5.3、UE5.5 的 `DeferredShadingRenderer.cpp` 结构差很多，网上“532 行是 Render 入口”这种只在特定版本成立。用函数名搜，别用行号
+- **Nanite 是岔道**：开了 Nanite 后 BasePass 会走 `RenderNaniteBasePass`，和传统 `MeshDrawCommand` 是两套代码，读之前先确定你关注哪个
+- **Lumen 也是岔道**：它会在 [1] 之后更新 Surface Cache、在 [7] 做 Screen Probe Gather、在 [9] 替换 SSR，注意 `GetViewPipelineState(View).DiffuseIndirectMethod == Lumen` 这种分支
+- **Mobile 是另一棵树**：`MobileShadingRenderer.cpp` 里的 `FMobileSceneRenderer::Render`，和延迟路径不共享主流程
+- **Editor 视图模式**（Unlit / LightingOnly 等）会强制走动态路径，调试时如果怀疑“怎么和我代码不一致”，先切回 Lit 再看 
+
+---
+
+按这张图追完一遍，你对“一帧到底发生了什么”会有具体到函数级的画面。下一步可以在任意一个你最关心的 pass 里停下，比如**光照**或**BasePass**，把那个 pass 内部的 `FMeshPassProcessor` → `FMeshDrawCommand` → shader 的下钻路径单独拆开讲。
+
+要不要挑一个你最想深入的阶段（BasePass / 阴影 / 延迟光照 / Lumen / 后处理），我按源码行把那条支线再展开一层？
