@@ -1,0 +1,23 @@
+{
+    "configurations": [
+        {
+            "name": "ThirdPersonDemoEditor Editor Win64 Development (ThirdPersonDemo)",
+            "intelliSenseMode": "msvc-x64",
+            "compileCommands": [
+                "${workspaceFolder}\\.vscode\\compileCommands_ThirdPersonDemo.json"
+            ],
+            "cStandard": "c17",
+            "cppStandard": "c++17"
+        },
+        {
+            "name": "Win32",
+            "intelliSenseMode": "msvc-x64",
+            "compileCommands": [
+                "${workspaceFolder}\\.vscode\\compileCommands_Default.json"
+            ],
+            "cStandard": "c17",
+            "cppStandard": "c++17"
+        }
+    ],
+    "version": 4
+}

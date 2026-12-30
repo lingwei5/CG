@@ -1,0 +1,37 @@
+[
+	{
+		"file": ".\\ThirdPersonDemo\\Source\\TP_ThirdPerson\\TP_ThirdPerson.Build.cs",
+		"command": "\"C:\\Program Files (x86)\\Microsoft Visual Studio\\2019\\Community\\VC\\Tools\\MSVC\\14.29.30133\\bin\\HostX64\\x64\\cl.exe\" @.\\ThirdPersonDemo\\.vscode\\compileCommands_ThirdPersonDemo\\TP_ThirdPerson.211.rsp",
+		"directory": "C:\\Program Files\\Epic Games\\UE_5.0\\Engine\\Source"
+	},
+	{
+		"file": ".\\ThirdPersonDemo\\Source\\TP_ThirdPerson\\TP_ThirdPerson.cpp",
+		"command": "\"C:\\Program Files (x86)\\Microsoft Visual Studio\\2019\\Community\\VC\\Tools\\MSVC\\14.29.30133\\bin\\HostX64\\x64\\cl.exe\" @.\\ThirdPersonDemo\\.vscode\\compileCommands_ThirdPersonDemo\\TP_ThirdPerson.211.rsp",
+		"directory": "C:\\Program Files\\Epic Games\\UE_5.0\\Engine\\Source"
+	},
+	{
+		"file": ".\\ThirdPersonDemo\\Source\\TP_ThirdPerson\\TP_ThirdPerson.h",
+		"command": "\"C:\\Program Files (x86)\\Microsoft Visual Studio\\2019\\Community\\VC\\Tools\\MSVC\\14.29.30133\\bin\\HostX64\\x64\\cl.exe\" @.\\ThirdPersonDemo\\.vscode\\compileCommands_ThirdPersonDemo\\TP_ThirdPerson.211.rsp",
+		"directory": "C:\\Program Files\\Epic Games\\UE_5.0\\Engine\\Source"
+	},
+	{
+		"file": ".\\ThirdPersonDemo\\Source\\TP_ThirdPerson\\TP_ThirdPersonCharacter.cpp",
+		"command": "\"C:\\Program Files (x86)\\Microsoft Visual Studio\\2019\\Community\\VC\\Tools\\MSVC\\14.29.30133\\bin\\HostX64\\x64\\cl.exe\" @.\\ThirdPersonDemo\\.vscode\\compileCommands_ThirdPersonDemo\\TP_ThirdPerson.211.rsp",
+		"directory": "C:\\Program Files\\Epic Games\\UE_5.0\\Engine\\Source"
+	},
+	{
+		"file": ".\\ThirdPersonDemo\\Source\\TP_ThirdPerson\\TP_ThirdPersonCharacter.h",
+		"command": "\"C:\\Program Files (x86)\\Microsoft Visual Studio\\2019\\Community\\VC\\Tools\\MSVC\\14.29.30133\\bin\\HostX64\\x64\\cl.exe\" @.\\ThirdPersonDemo\\.vscode\\compileCommands_ThirdPersonDemo\\TP_ThirdPerson.211.rsp",
+		"directory": "C:\\Program Files\\Epic Games\\UE_5.0\\Engine\\Source"
+	},
+	{
+		"file": ".\\ThirdPersonDemo\\Source\\TP_ThirdPerson\\TP_ThirdPersonGameMode.cpp",
+		"command": "\"C:\\Program Files (x86)\\Microsoft Visual Studio\\2019\\Community\\VC\\Tools\\MSVC\\14.29.30133\\bin\\HostX64\\x64\\cl.exe\" @.\\ThirdPersonDemo\\.vscode\\compileCommands_ThirdPersonDemo\\TP_ThirdPerson.211.rsp",
+		"directory": "C:\\Program Files\\Epic Games\\UE_5.0\\Engine\\Source"
+	},
+	{
+		"file": ".\\ThirdPersonDemo\\Source\\TP_ThirdPerson\\TP_ThirdPersonGameMode.h",
+		"command": "\"C:\\Program Files (x86)\\Microsoft Visual Studio\\2019\\Community\\VC\\Tools\\MSVC\\14.29.30133\\bin\\HostX64\\x64\\cl.exe\" @.\\ThirdPersonDemo\\.vscode\\compileCommands_ThirdPersonDemo\\TP_ThirdPerson.211.rsp",
+		"directory": "C:\\Program Files\\Epic Games\\UE_5.0\\Engine\\Source"
+	}
+]
